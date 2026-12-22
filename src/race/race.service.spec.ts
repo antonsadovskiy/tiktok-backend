@@ -36,8 +36,7 @@ describe('RaceService', () => {
         type: 'lobby',
         phase: 'waiting',
         players: 1,
-        waitUntil: Date.now() + LOBBY_WAIT_MS,
-        minPlayers: 2,
+        waitUntil: null,
         hostLane: null,
       },
       {
@@ -53,7 +52,6 @@ describe('RaceService', () => {
 
   it('keeps the first lane choice and ignores a later change', () => {
     race.handleChat({ userId: '42', displayId: 'misha', content: '3' });
-    const waitUntil = race.lobby().waitUntil;
     events.length = 0;
 
     race.handleChat({ userId: '42', displayId: 'misha', content: '5' });
@@ -71,7 +69,7 @@ describe('RaceService', () => {
     ]);
     expect(race.lobby()).toMatchObject({
       players: 1,
-      waitUntil,
+      waitUntil: null,
     });
   });
 
@@ -80,7 +78,7 @@ describe('RaceService', () => {
       userId: '42',
       displayId: 'misha',
       giftType: 1,
-      giftName: 'Rose',
+      giftName: 'TikTok',
       repeatEnd: 0,
       repeatCount: 4,
       diamondCount: 1,
@@ -88,21 +86,35 @@ describe('RaceService', () => {
     expect(events).toEqual([]);
   });
 
-  it('does not start after 15s when only one viewer chose a lane', () => {
+  it('does not start after lane choices alone', () => {
     race.handleChat({ userId: '1', displayId: 'anna', content: '1' });
+    race.handleChat({ userId: '2', displayId: 'boris', content: '2' });
     vi.advanceTimersByTime(LOBBY_WAIT_MS);
 
     expect(events.some((event) => event.type === 'start')).toBe(false);
     expect(race.lobby()).toMatchObject({
       phase: 'waiting',
-      players: 1,
+      players: 2,
       waitUntil: null,
     });
   });
 
-  it('starts the countdown 15s after the last lane choice when two viewers joined', () => {
+  it('starts the countdown 15s after a rose gift', () => {
     race.handleChat({ userId: '1', displayId: 'anna', content: '1' });
-    race.handleChat({ userId: '2', displayId: 'boris', content: '2' });
+    race.handleGift({
+      userId: '8',
+      displayId: 'mira',
+      giftType: 1,
+      giftName: 'Rose',
+      repeatEnd: 1,
+      repeatCount: 1,
+      diamondCount: 1,
+    });
+    expect(race.lobby()).toMatchObject({
+      phase: 'waiting',
+      waitUntil: Date.now() + LOBBY_WAIT_MS,
+    });
+
     vi.advanceTimersByTime(LOBBY_WAIT_MS - 1);
     expect(events.some((event) => event.type === 'start')).toBe(false);
 
@@ -110,21 +122,50 @@ describe('RaceService', () => {
     expect(events.at(-2)).toMatchObject({
       type: 'lobby',
       phase: 'starting',
-      players: 2,
       waitUntil: null,
     });
     expect(events.at(-1)).toEqual({ type: 'start' });
   });
 
-  it('restarts the 15s wait when another viewer chooses a lane', () => {
-    race.handleChat({ userId: '1', displayId: 'anna', content: '1' });
-    race.handleChat({ userId: '2', displayId: 'boris', content: '2' });
-    vi.advanceTimersByTime(10_000);
-    race.handleChat({ userId: '3', displayId: 'kira', content: '3' });
-    vi.advanceTimersByTime(LOBBY_WAIT_MS - 1);
-    expect(events.some((event) => event.type === 'start')).toBe(false);
+  it('starts the rose countdown even while a rose streak is still running', () => {
+    race.handleGift({
+      userId: '8',
+      displayId: 'mira',
+      giftType: 1,
+      giftName: 'Роза',
+      repeatEnd: 0,
+      repeatCount: 3,
+      diamondCount: 1,
+    });
 
-    vi.advanceTimersByTime(1);
+    expect(race.lobby().waitUntil).toBe(Date.now() + LOBBY_WAIT_MS);
+    expect(events.some((event) => event.type === 'boost')).toBe(false);
+  });
+
+  it('does not restart the 15s wait when another rose arrives', () => {
+    race.handleGift({
+      userId: '8',
+      displayId: 'mira',
+      giftType: 1,
+      giftName: 'Rose',
+      repeatEnd: 1,
+      repeatCount: 1,
+      diamondCount: 1,
+    });
+    const waitUntil = race.lobby().waitUntil;
+    vi.advanceTimersByTime(10_000);
+    race.handleGift({
+      userId: '9',
+      displayId: 'leo',
+      giftType: 1,
+      giftName: 'Rose',
+      repeatEnd: 1,
+      repeatCount: 1,
+      diamondCount: 1,
+    });
+
+    expect(race.lobby().waitUntil).toBe(waitUntil);
+    vi.advanceTimersByTime(LOBBY_WAIT_MS - 10_000);
     expect(events.some((event) => event.type === 'start')).toBe(true);
   });
 
@@ -138,13 +179,21 @@ describe('RaceService', () => {
     expect(events.at(-1)).toEqual({ type: 'start' });
   });
 
-  it('resets the lobby after the race and waits for lane choices again', () => {
+  it('resets the lobby after the race and waits for a rose again', () => {
     race.handleChat({ userId: '1', displayId: 'anna', content: '1' });
-    race.handleChat({ userId: '2', displayId: 'boris', content: '2' });
+    race.handleGift({
+      userId: '8',
+      displayId: 'mira',
+      giftType: 1,
+      giftName: 'Rose',
+      repeatEnd: 1,
+      repeatCount: 1,
+      diamondCount: 1,
+    });
     vi.advanceTimersByTime(LOBBY_WAIT_MS);
     race.markFinished();
     race.handleChat({ userId: '3', displayId: 'kira', content: '4' });
-    expect(race.lobby().players).toBe(2);
+    expect(race.lobby().players).toBe(1);
 
     vi.advanceTimersByTime(RESULT_HOLD_MS);
     expect(race.lobby()).toMatchObject({
@@ -154,9 +203,11 @@ describe('RaceService', () => {
     });
 
     race.handleChat({ userId: '3', displayId: 'kira', content: '4' });
+    vi.advanceTimersByTime(LOBBY_WAIT_MS);
     expect(race.lobby()).toMatchObject({
       phase: 'waiting',
       players: 1,
+      waitUntil: null,
     });
   });
 
@@ -183,8 +234,7 @@ describe('RaceService', () => {
         type: 'lobby',
         phase: 'waiting',
         players: 1,
-        waitUntil: Date.now() + LOBBY_WAIT_MS,
-        minPlayers: 2,
+        waitUntil: null,
         hostLane: 3,
       },
       {
@@ -215,19 +265,6 @@ describe('RaceService', () => {
     expect(race.lobby()).toMatchObject({
       players: 1,
       hostLane: 1,
-    });
-  });
-
-  it('starts after the host and one viewer both chose a lane', () => {
-    race.joinHost(0);
-    race.handleChat({ userId: '1', displayId: 'anna', content: '1' });
-    vi.advanceTimersByTime(LOBBY_WAIT_MS);
-
-    expect(events.some((event) => event.type === 'start')).toBe(true);
-    expect(race.lobby()).toMatchObject({
-      phase: 'starting',
-      players: 2,
-      hostLane: 0,
     });
   });
 });

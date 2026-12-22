@@ -1,5 +1,6 @@
 import {
   giftDelta,
+  isRoseGift,
   laneFromUserId,
   likeDelta,
   parseLaneComment,
@@ -35,6 +36,12 @@ describe('race rules', () => {
         diamondCount: 99,
       }),
     ).toBe(198);
+  });
+
+  it('recognizes a rose gift by English and Russian names', () => {
+    expect(isRoseGift('Rose')).toBe(true);
+    expect(isRoseGift(' роза ')).toBe(true);
+    expect(isRoseGift('TikTok')).toBe(false);
   });
 
   it('maps the same viewer to the same fallback lane', () => {

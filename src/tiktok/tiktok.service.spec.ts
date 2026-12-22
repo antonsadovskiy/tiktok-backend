@@ -100,8 +100,7 @@ describe('TikTokService', () => {
         type: 'lobby',
         phase: 'waiting',
         players: 1,
-        waitUntil: expect.any(Number),
-        minPlayers: 2,
+        waitUntil: null,
         hostLane: null,
       },
       {

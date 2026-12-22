@@ -1,9 +1,8 @@
 export const LANE_COUNT = 7;
 export const LOBBY_WAIT_MS = 15_000;
-export const MIN_PLAYERS = 2;
 export const RESULT_HOLD_MS = 6_000;
 /** Если фронт не прислал финиш: отсчёт, гонка и запас на замедление. */
-export const START_SAFETY_MS = 50_000;
+export const START_SAFETY_MS = 80_000;
 
 export type RacePhase = 'waiting' | 'starting' | 'racing' | 'results';
 
@@ -42,7 +41,6 @@ export type RaceLobby = {
   phase: RacePhase;
   players: number;
   waitUntil: number | null;
-  minPlayers: number;
   hostLane: number | null;
 };
 

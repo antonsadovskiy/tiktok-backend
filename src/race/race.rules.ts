@@ -26,6 +26,11 @@ export function likeDelta(count: number): number {
   return Math.min(LIKE_SPEED_CAP, Math.floor(count) * LIKE_SPEED);
 }
 
+export function isRoseGift(giftName?: string): boolean {
+  const name = giftName?.trim().toLowerCase();
+  return name === 'rose' || name === 'роза';
+}
+
 export function giftDelta(input: {
   giftType?: number;
   repeatEnd?: number;

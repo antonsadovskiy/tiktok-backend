@@ -116,7 +116,7 @@ describe('Race lobby (e2e)', () => {
       type: 'lobby',
       phase: 'waiting',
       players: 0,
-      minPlayers: 2,
+      waitUntil: null,
       hostLane: null,
     });
 

@@ -3,6 +3,7 @@ import { Subject } from 'rxjs';
 import {
   giftDelta,
   HOST_KEY,
+  isRoseGift,
   laneFromUserId,
   likeDelta,
   parseLaneComment,
@@ -13,7 +14,6 @@ import {
 import {
   LANE_COUNT,
   LOBBY_WAIT_MS,
-  MIN_PLAYERS,
   RESULT_HOLD_MS,
   START_SAFETY_MS,
   type RaceLobby,
@@ -77,7 +77,6 @@ export class RaceService implements OnModuleDestroy {
       phase: this.phase,
       players: this.lanes.size,
       waitUntil: this.waitUntil,
-      minPlayers: MIN_PLAYERS,
       hostLane: this.lanes.get(HOST_KEY) ?? null,
     };
   }
@@ -112,6 +111,9 @@ export class RaceService implements OnModuleDestroy {
   }
 
   handleGift(input: GiftInput) {
+    if (this.phase === 'waiting' && isRoseGift(input.giftName)) {
+      this.armRoseTimer();
+    }
     const delta = giftDelta(input);
     if (delta === null) return;
     this.boost(input, delta, 'gift', input.giftName);
@@ -172,7 +174,6 @@ export class RaceService implements OnModuleDestroy {
       lane,
       user,
     });
-    this.armWaitTimer();
     this.publishLobby();
   }
 
@@ -190,6 +191,12 @@ export class RaceService implements OnModuleDestroy {
     return this.tiktok.username.trim() || 'автор';
   }
 
+  private armRoseTimer() {
+    if (this.waitTimer) return;
+    this.armWaitTimer();
+    this.publishLobby();
+  }
+
   private armWaitTimer() {
     this.clearWaitTimer();
     this.waitUntil = Date.now() + LOBBY_WAIT_MS;
@@ -200,10 +207,6 @@ export class RaceService implements OnModuleDestroy {
     this.waitTimer = null;
     this.waitUntil = null;
     if (this.phase !== 'waiting') return;
-    if (this.lanes.size < MIN_PLAYERS) {
-      this.publishLobby();
-      return;
-    }
     this.beginStart();
   }
 
